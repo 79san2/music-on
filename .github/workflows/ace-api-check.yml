@@ -1,0 +1,44 @@
+name: ACE-Step API connectivity check
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/ace-api-check.yml'
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Inspect public API schema without credentials or generation
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json, urllib.request, urllib.error
+          base="https://ace-music-ace-step-v1-5.hf.space"
+          found=False
+          for path in ["/gradio_api/info","/gradio_api/openapi.json","/config"]:
+              try:
+                  req=urllib.request.Request(base+path,headers={"User-Agent":"MusicON connectivity check"})
+                  with urllib.request.urlopen(req,timeout=20) as response:
+                      obj=json.load(response)
+                  print(path, "HTTP", response.status)
+                  if "named_endpoints" in obj:
+                      for name,schema in obj["named_endpoints"].items():
+                          print("ENDPOINT",name)
+                          for p in schema.get("parameters",[]):
+                              print("PARAM",p.get("parameter_name"),p.get("label"),str(p.get("python_type",""))[:300], "default=",str(p.get("parameter_default"))[:200])
+                          for p in schema.get("returns",[]):
+                              print("RETURN",p.get("label"),str(p.get("python_type",""))[:300])
+                      found=bool(obj["named_endpoints"]) or found
+                  elif "paths" in obj:
+                      print("PATHS",list(obj["paths"]))
+                      found=bool(obj["paths"]) or found
+                  elif "dependencies" in obj:
+                      print("NAMED DEPENDENCIES",[d.get("api_name") for d in obj["dependencies"] if d.get("api_name")])
+              except Exception as e:
+                  print(path,type(e).__name__,str(e)[:300])
+          if not found:
+              raise SystemExit("No usable API schema retrieved. No generation attempted.")
+          PY
