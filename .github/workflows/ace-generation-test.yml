@@ -55,6 +55,22 @@ jobs:
           어두운 밤이 지나가면
           새로운 아침이 오리
           """
+          init=client.predict(
+              param_0="/app/data/checkpoints",
+              param_1="acestep-v15-xl-turbo",
+              param_2="auto",
+              param_3=False,
+              param_4="acestep-5Hz-lm-1.7B",
+              param_5="pt",
+              param_6=False,
+              param_7=False,
+              param_8=False,
+              api_name="/lambda_1"
+          )
+          status=str(init[0] if isinstance(init,(tuple,list)) else init)
+          print("Model initialization:",status[:1000])
+          if any(word in status.lower() for word in ["failed","error","missing","quota","❌"]):
+              raise SystemExit("Model initialization unsuccessful; no generation attempted")
           result=client.predict(
               selected_model="acestep-v15-xl-turbo",
               generation_mode="custom",
@@ -69,6 +85,7 @@ jobs:
               param_17=None,
               param_18="",
               param_30="mp3",
+              param_32=False,
               param_47=None,
               api_name="/generation_wrapper"
           )
