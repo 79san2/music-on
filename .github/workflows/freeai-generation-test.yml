@@ -10,14 +10,24 @@ jobs:
   generate:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    env:
-      FREEAI_API_KEY: ${{ secrets.FREEAI_API_KEY }}
     steps:
+      - name: Install and verify MP3 conversion tools before requesting music
+        shell: bash
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg
+          ffmpeg -version | head -n 1
+          ffprobe -version | head -n 1
       - name: Generate and verify one original Korean song
+        env:
+          FREEAI_API_KEY: ${{ secrets.FREEAI_API_KEY }}
         shell: bash
         run: |
           python - <<'PY'
           import os, json, time, urllib.request, urllib.error, urllib.parse, pathlib, subprocess
+          import shutil
+          if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+              raise SystemExit("Conversion tools missing; no generation requested")
           key=os.environ.get("FREEAI_API_KEY","").strip()
           if not key.startswith("sk-free-"):
               raise SystemExit("FREEAI_API_KEY is missing or has unexpected format. No request made.")
@@ -89,6 +99,9 @@ jobs:
           if len(raw)>60*1024*1024: raise SystemExit("Audio exceeded size limit")
           pathlib.Path("test-output").mkdir(exist_ok=True)
           pathlib.Path("test-source.audio").write_bytes(raw)
+          print("Source audio received:",len(raw),"bytes",flush=True)
+          source=json.loads(subprocess.check_output(["ffprobe","-v","error","-show_format","-of","json","test-source.audio"],text=True))
+          print("Source duration:",source["format"].get("duration","unknown"),"seconds",flush=True)
           target="test-output/music-on-freeai-test.mp3"
           subprocess.run(["ffmpeg","-v","error","-y","-i","test-source.audio","-c:a","libmp3lame","-b:a","192k",target],check=True)
           info=json.loads(subprocess.check_output(["ffprobe","-v","error","-show_format","-show_streams","-of","json",target],text=True))
