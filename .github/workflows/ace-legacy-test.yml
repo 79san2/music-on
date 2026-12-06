@@ -1,0 +1,73 @@
+name: ACE-Step legacy 180-second generation test
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/ace-legacy-test.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - run: python -m pip install 'gradio_client>=1,<3'
+      - name: Generate and validate one original song
+        run: |
+          python - <<'PY'
+          from gradio_client import Client
+          import subprocess,pathlib,json
+          c=Client("https://ace-music-ace-step.hf.space")
+          lyrics="""[verse]
+          바람 따라 작은 꿈을 안고
+          오늘도 한 걸음 걸어가네
+          어두운 밤 저편의 빛처럼
+          따뜻한 마음이 길이 되네
+
+          [chorus]
+          우리의 내일은 빛나리
+          서로의 손을 잡고 걸으리
+          지나간 슬픔은 바람에 보내
+          새로운 아침을 맞이하리
+
+          [verse]
+          느린 걸음도 함께라면
+          멀고 먼 길도 두렵지 않아
+          작은 웃음이 번져가는 곳
+          우리만의 이야기를 써
+
+          [chorus]
+          우리의 내일은 빛나리
+          서로의 손을 잡고 걸으리
+          지나간 슬픔은 바람에 보내
+          새로운 아침을 맞이하리
+
+          [bridge]
+          지금 이 순간을 기억해
+          다시 시작할 수 있기에
+
+          [chorus]
+          우리의 내일은 빛나리
+          서로의 손을 잡고 걸으리
+          새로운 아침을 맞이하리
+          """
+          r=c.predict(audio_duration=180,prompt="Korean language, male vocals, emotional ballad, rock, piano, electric guitar, heartfelt, uplifting, 85 BPM",lyrics=lyrics,infer_step=30,api_name="/__call__")
+          candidate=r[0] if isinstance(r,(list,tuple)) else r
+          if isinstance(candidate,dict): candidate=candidate.get("path")
+          if not candidate or not pathlib.Path(candidate).is_file(): raise SystemExit("No generated audio file")
+          pathlib.Path("test-output").mkdir(exist_ok=True)
+          target="test-output/music-on-legacy-test.mp3"
+          subprocess.run(["ffmpeg","-v","error","-y","-i",candidate,"-c:a","libmp3lame","-b:a","192k",target],check=True)
+          probe=json.loads(subprocess.check_output(["ffprobe","-v","error","-show_format","-show_streams","-of","json",target],text=True))
+          seconds=float(probe["format"]["duration"])
+          codecs=[s.get("codec_name") for s in probe["streams"] if s.get("codec_type")=="audio"]
+          print("Measured duration:",seconds,"codec:",codecs)
+          if not 150<=seconds<=210 or "mp3" not in codecs: raise SystemExit("Duration or format check failed")
+          print("File validation passed. Vocal quality needs listening.")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: music-on-legacy-test
+          path: test-output/music-on-legacy-test.mp3
+          retention-days: 7
+          if-no-files-found: error
