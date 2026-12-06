@@ -1,0 +1,32 @@
+name: Free.ai browser access check
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/freeai-browser-check.yml'
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Inspect browser CORS permissions without credentials or token use
+        run: |
+          python - <<'PY'
+          import urllib.request, urllib.error
+          base="https://api.free.ai"
+          for path,method in [("/v1/music/generate/ace-step/","POST"),("/v1/status/example/","GET")]:
+              req=urllib.request.Request(base+path,method="OPTIONS",headers={"Origin":"https://79san2.github.io","Access-Control-Request-Method":method,"Access-Control-Request-Headers":"authorization,content-type"})
+              try:
+                  with urllib.request.urlopen(req,timeout=20) as r:
+                      print(path,r.status)
+                      for k in ["Access-Control-Allow-Origin","Access-Control-Allow-Methods","Access-Control-Allow-Headers"]:
+                          print(k, r.headers.get(k,"absent"))
+              except urllib.error.HTTPError as e:
+                  print(path,e.code)
+                  for k in ["Access-Control-Allow-Origin","Access-Control-Allow-Methods","Access-Control-Allow-Headers"]:
+                      print(k, e.headers.get(k,"absent"))
+              except Exception as e:
+                  print(type(e).__name__,str(e)[:180])
+          PY
