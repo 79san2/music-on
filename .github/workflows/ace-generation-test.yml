@@ -1,0 +1,98 @@
+name: ACE-Step 180-second generation test
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/ace-generation-test.yml'
+permissions:
+  contents: read
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Install public API client
+        run: python -m pip install 'gradio_client>=1,<3'
+      - name: Generate a single original Korean test track
+        shell: bash
+        run: |
+          python - <<'PY'
+          from gradio_client import Client
+          import pathlib, shutil, subprocess, json
+          base="https://ace-music-ace-step-v1-5.hf.space"
+          client=Client(base)
+          lyrics="""[Verse 1]
+          작은 별이 비추는 길
+          오늘도 한 걸음 걸어
+          바람 따라 피는 꿈이
+          내일의 빛으로 번져
+
+          [Chorus]
+          우리의 내일은 빛나리
+          서로의 손을 잡고 가리
+          어두운 밤이 지나가면
+          새로운 아침이 오리
+
+          [Verse 2]
+          멀고 먼 길도 함께라면
+          마음의 불빛은 꺼지지 않아
+          작은 웃음 작은 용기로
+          우리만의 길을 만들어
+
+          [Chorus]
+          우리의 내일은 빛나리
+          서로의 손을 잡고 가리
+          어두운 밤이 지나가면
+          새로운 아침이 오리
+
+          [Bridge]
+          지금 이 순간을 기억해
+          다시 시작할 수 있기에
+
+          [Final Chorus]
+          우리의 내일은 빛나리
+          서로의 손을 잡고 가리
+          어두운 밤이 지나가면
+          새로운 아침이 오리
+          """
+          result=client.predict(
+              selected_model="acestep-v15-xl-turbo",
+              generation_mode="custom",
+              simple_query_input="",
+              simple_vocal_language="ko",
+              param_4="Korean male vocal, emotional ballad and rock fusion, piano and electric guitar, original song",
+              param_5=lyrics,
+              param_9="ko",
+              param_14=None,
+              param_15=180,
+              param_16=1,
+              param_17=None,
+              param_18="",
+              param_30="mp3",
+              param_47=None,
+              api_name="/generation_wrapper"
+          )
+          print("Output count:",len(result) if isinstance(result,(list,tuple)) else 1)
+          candidate=result[0] if isinstance(result,(list,tuple)) else result
+          if isinstance(candidate,dict):
+              candidate=candidate.get("path")
+          if not candidate or not pathlib.Path(candidate).is_file():
+              print("Generation status:",str(result[10])[:500] if isinstance(result,(tuple,list)) and len(result)>10 else "No audio returned")
+              raise SystemExit("No downloadable audio returned")
+          probe=json.loads(subprocess.check_output(["ffprobe","-v","error","-show_format","-show_streams","-of","json",candidate],text=True))
+          seconds=float(probe["format"]["duration"])
+          codecs=[x.get("codec_name") for x in probe.get("streams",[]) if x.get("codec_type")=="audio"]
+          print("Measured duration:",seconds,"seconds; audio codecs:",codecs)
+          if not (150<=seconds<=210 and "mp3" in codecs):
+              raise SystemExit("Audio did not meet duration/MP3 criteria")
+          pathlib.Path("test-output").mkdir(exist_ok=True)
+          shutil.copyfile(candidate,"test-output/music-on-original-test.mp3")
+          print("MP3 verified; vocal presence and pronunciation require listening.")
+          PY
+      - name: Save successful original test MP3
+        uses: actions/upload-artifact@v4
+        with:
+          name: music-on-original-test
+          path: test-output/music-on-original-test.mp3
+          retention-days: 7
+          if-no-files-found: error
