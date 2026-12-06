@@ -1,0 +1,1 @@
+MP3 encoder: lamejs by Alex Zhukov and contributors, LGPL-3.0. Unmodified upstream minified browser build (blob 8dc6b0726388ff75bec69ac55ac5a6cc49e61093). Corresponding source and license: https://github.com/zhuker/lamejs and https://www.gnu.org/licenses/lgpl-3.0.html . The app loads this separate, replaceable JavaScript library only inside the MP3 worker.
