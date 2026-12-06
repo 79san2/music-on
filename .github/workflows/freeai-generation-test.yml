@@ -1,6 +1,9 @@
 name: Free.ai 180-second MP3 validation
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/freeai-generation-test.yml'
 permissions:
   contents: read
 jobs:
