@@ -1,7 +1,7 @@
 'use strict';
 (()=>{
 const base='https://api.free.ai',keyName='music-on-freeai-device-key-v1';
-let secret='',running=false,sourceBlob=null,sourceInfo=null,outputURL='',sourceURL='';
+let secret='',running=false,sourceBlob=null,sourceInfo=null,outputURL='',sourceURL='',lyricCache=null;
 const status=t=>$('directStatus').textContent=t;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const stored=()=>{try{return localStorage.getItem(keyName)||''}catch{return ''}};
@@ -12,7 +12,7 @@ $('saveKey').onclick=()=>{if(running)return;const k=$('apiKey').value.trim();if(
 $('forgetKey').onclick=()=>{if(!running){clear();status('이 기기의 키를 삭제했습니다. GitHub 비밀키는 변경하지 않았습니다.')}};
 async function req(path,body,signal){
  const r=await fetch(base+path,{method:body===undefined?'GET':'POST',headers:{Authorization:'Bearer '+secret,...(body===undefined?{}:{'Content-Type':'application/json'})},body:body===undefined?undefined:JSON.stringify(body),credentials:'omit',cache:'no-store',signal,redirect:'error'});
- if(!r.ok){if(r.status===401||r.status===403)throw Error('인증이 거부되었습니다. API 키 또는 계정 상태를 확인하세요.');if(r.status===402||r.status===429)throw Error('무료 토큰 또는 요청 한도 부족입니다. 결제하거나 자동 재시도하지 않습니다.');throw Error('Free.ai 서버 응답 오류 ('+r.status+'). 자동 재시도하지 않습니다.')}
+ if(!r.ok){if(r.status===401||r.status===403)throw Error('인증이 거부되었습니다. API 키 또는 계정 상태를 확인하세요.');if(r.status===402||r.status===429){const stage=path.includes('/chat/')?'자동 작사':path.includes('/status/')?'생성 결과 확인':'음악 생성';let message=stage+' 단계 · HTTP '+r.status+' · '+(r.status===402?'무료 토큰 잔여량 부족. 공식 안내상 한국시간 오전 9시 일일 초기화.':'요청 한도 또는 요금제 제한. 계정 사용량을 확인하세요.');if($('quotaHelp'))$('quotaHelp').hidden=false;throw Error(message+' 결제 및 자동 재시도 없음.');}throw Error('Free.ai 서버 응답 오류 ('+r.status+'). 자동 재시도하지 않습니다.')}
  const type=(r.headers.get('content-type')||'').toLowerCase();if(type.startsWith('audio/')||type.includes('octet-stream'))return {audioBlob:await r.blob()};return await r.json();
 }
 function audioRef(obj){if(!obj||typeof obj!=='object')return null;if(obj.audioBlob instanceof Blob)return obj.audioBlob;for(const k of ['audio_url','download_url'])if(typeof obj[k]==='string'&&obj[k])return obj[k];for(const k of ['result','data','output']){const found=audioRef(obj[k]);if(found)return found}return null}
@@ -37,7 +37,7 @@ $('directGenerate').onclick=async()=>{if(running)return;if(!secret){if(typeof sh
  if(sourceBlob&&!confirm('새 곡을 생성할까요? 이전 원본은 다운로드 후 진행하세요.'))return;
  busy(true);sourceBlob=null;sourceInfo=null;$('directAudio').hidden=true;$('directDownload').hidden=true;$('sourceDownload').hidden=true;$('retryEncode').hidden=true;if($('generatedDetails')){$('generatedDetails').hidden=true;$('generatedLyrics').textContent=''}
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),480000);
- try{if(!info.lyrics)info.lyrics=await autoLyrics(info,controller.signal);status('3분 음악을 생성하고 있습니다. 화면을 유지하세요.');const result=await req('/v1/music/generate/ace-step/',{prompt:info.style,lyrics:info.lyrics,duration:180},controller.signal);sourceBlob=await getSource(result,controller.signal);sourceInfo=info;if($('generatedLyrics')){$('generatedLyrics').textContent=info.lyrics;$('generatedDetails').hidden=false}rawLink(sourceBlob,info);await finish(sourceBlob,info)}catch(e){status('완료하지 못했습니다: '+(e.name==='AbortError'?'서버 응답 시간 초과. Free.ai 생성 내역을 먼저 확인하세요.':e.message||'연결 오류')+(sourceBlob?' · 원본 다운로드 또는 변환 재시도가 가능합니다.':' · 자동 재생성하지 않습니다.'))}finally{clearTimeout(timer);busy(false)}
+ try{if($('quotaHelp'))$('quotaHelp').hidden=true;if(!info.lyrics){const signature=JSON.stringify([info.title,info.topic,info.lang,info.style]);if(lyricCache?.signature===signature){info.lyrics=lyricCache.lyrics;status('이전에 작성한 가사를 사용합니다.')}else{info.lyrics=await autoLyrics(info,controller.signal);lyricCache={signature,lyrics:info.lyrics}}if($('generatedLyrics')){$('generatedLyrics').textContent=info.lyrics;$('generatedDetails').hidden=false}}status('3분 음악을 생성하고 있습니다. 화면을 유지하세요.');const result=await req('/v1/music/generate/ace-step/',{prompt:info.style,lyrics:info.lyrics,duration:180},controller.signal);sourceBlob=await getSource(result,controller.signal);sourceInfo=info;if($('generatedLyrics')){$('generatedLyrics').textContent=info.lyrics;$('generatedDetails').hidden=false}rawLink(sourceBlob,info);await finish(sourceBlob,info)}catch(e){status('완료하지 못했습니다: '+(e.name==='AbortError'?'서버 응답 시간 초과. Free.ai 생성 내역을 먼저 확인하세요.':e.message||'연결 오류')+(sourceBlob?' · 원본 다운로드 또는 변환 재시도가 가능합니다.':' · 자동 재생성하지 않습니다.'))}finally{clearTimeout(timer);busy(false)}
 };
 $('retryEncode').onclick=async()=>{if(!sourceBlob||running)return;busy(true);try{await finish(sourceBlob,sourceInfo)}catch(e){status('MP3 변환 실패: '+e.message+' · 원본 다운로드 가능')}finally{busy(false)}};
 })();
