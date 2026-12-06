@@ -1,0 +1,35 @@
+name: ACE-Step fallback API check
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/ace-fallback-check.yml'
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Inspect alternative public endpoints
+        run: |
+          python - <<'PY'
+          import urllib.request,json
+          for base in ["https://ace-music-ace-step.hf.space","https://mblf-ace-step-1-5.hf.space"]:
+              print("SERVER",base)
+              for route in ["/gradio_api/info","/info"]:
+                  try:
+                      with urllib.request.urlopen(base+route,timeout=15) as response:
+                          endpoints=json.load(response).get("named_endpoints",{})
+                      if not endpoints: continue
+                      for name, ep in endpoints.items():
+                          params=ep.get("parameters",[])
+                          if any("duration" in (str(p.get("label",""))+" "+str(p.get("parameter_name",""))).lower() for p in params) and any("lyric" in (str(p.get("label",""))+" "+str(p.get("parameter_name",""))).lower() for p in params):
+                              print("ENDPOINT",name)
+                              for p in params:
+                                  print(json.dumps({"name":p.get("parameter_name"),"label":p.get("label"),"default":p.get("parameter_default"),"has_default":p.get("parameter_has_default"),"type":str(p.get("python_type"))[:220]},ensure_ascii=False))
+                              print("RETURNS",[(p.get("label"),str(p.get("python_type"))[:100]) for p in ep.get("returns",[])])
+                      break
+                  except Exception as e:
+                      print(route, type(e).__name__,str(e)[:200])
+          PY
